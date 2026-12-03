@@ -131,6 +131,8 @@ async def run(args, protocol, directory, server_port):
     baseline = protocol == "baseline"
     flags = [f"backbone={args.backbone}", "full=1", "dense=1", "vole=1", "checks=0",
              f"baseline={int(baseline)}", f"mm={int(not baseline)}", f"he_threads={args.he_threads}"]
+    if protocol == "optiencode":
+        flags.append("opti=1")
     processes = []
 
     async def party(role, port, name, cpu_list):
@@ -195,10 +197,10 @@ async def benchmark(args, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backbone", type=int, choices=(18, 20, 32, 34), required=True)
-    parser.add_argument("--protocol", choices=("baseline", "hybrid", "both"), default="both")
+    parser.add_argument("--protocol", choices=("baseline", "hybrid", "optiencode", "both"), default="both")
     parser.add_argument("--binary", type=Path,
                         default=Path(__file__).resolve().parents[1] / "build/Test/test_face_resnet")
-    parser.add_argument("--he-threads", type=int, default=16, help="HE workers in hybrid mode")
+    parser.add_argument("--he-threads", type=int, default=16, help="HE workers in hybrid and OptiEncode modes")
     parser.add_argument("--wan", action="store_true", help="simulate a WAN through a local TCP proxy")
     parser.add_argument("--mbps", type=float, default=400, help="WAN bandwidth per direction")
     parser.add_argument("--rtt-ms", type=float, default=20, help="WAN round-trip time")

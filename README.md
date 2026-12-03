@@ -131,10 +131,14 @@ python3 Test/run_face_resnet.py --backbone 18 --protocol both
 
 # Measure the hybrid protocol at 400 Mb/s per direction and 20 ms RTT.
 python3 Test/run_face_resnet.py --backbone 34 --protocol hybrid --wan
+
+# Run all convolutions and the embedding projection through OptiEncode.
+python3 Test/run_face_resnet.py --backbone 18 --protocol optiencode --wan --he-threads 16
 ```
 
 The script uses dense FP32 fixtures, Ferret VOLE, and 16 HE workers in
-hybrid mode. It saves each party's log and a `summary.json` with latency and
+hybrid and OptiEncode modes. Both modes enable M&M conversion and fused
+truncation. It saves each party's log and a `summary.json` with latency and
 communication breakdowns in a fresh run directory. Use `--binary` for a
 non-default build, `--output-dir` to choose where runs are saved,
 and `--server-cpus` and `--client-cpus` to pin each party with Linux
@@ -328,6 +332,45 @@ Each cold session also exchanges 8.61 MiB for Ferret initialization and
 
 Cheetah baseline loopback latency averaged 106.8, 146.0, 228.1, and 190.2
 seconds per verification pair for those four backbones, respectively.
+
+#### OptiEncode end-to-end WAN results
+
+All four backbones used dense synthetic FP32 weights, 64×64 inputs,
+37-bit shares, Q12, Ferret VOLE, M&M conversion, and 16 HE workers.
+OptiEncode handled every convolution, including the embedding projection.
+The CPU runs used the same WAN proxy with 400 Mb/s per direction and
+20 ms RTT. Each run verified two pairs, one matching and one nonmatching.
+Setup and model packing were timed separately from the requests.
+
+| Backbone | Forward per image | Verification pair | Online MiB per pair | Previous hybrid MiB per pair | Cheetah baseline MiB per pair | Baseline / OptiEncode |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ResNet18 | 14.5 s | 29.9 s | 216.32 | 444.12 | 6854.36 | 31.69× |
+| ResNet20 | 21.6 s | 44.1 s | 545.33 | 1066.69 | 3038.10 | 5.57× |
+| ResNet32 | 34.6 s | 70.1 s | 838.10 | 1675.52 | 4440.91 | 5.30× |
+| ResNet34 | 23.4 s | 47.8 s | 307.95 | 665.78 | 13228.34 | 42.96× |
+
+All communication figures are bidirectional. The baseline column uses the
+repository's Cheetah implementation described above. The hybrid and baseline
+communication figures come from the preceding full-density measurements.
+
+| Backbone | Convolution MiB per pair | Online conversion/truncation MiB per pair | Other online MiB per pair | Offline OT refill MiB per pair |
+| --- | ---: | ---: | ---: | ---: |
+| ResNet18 | 158.29 | 12.93 | 45.09 | 1.58 |
+| ResNet20 | 379.85 | 59.81 | 105.67 | 4.22 |
+| ResNet32 | 575.90 | 92.40 | 169.79 | 7.38 |
+| ResNet34 | 228.31 | 20.21 | 59.43 | 2.37 |
+
+Each cold session adds 8.61 MiB for OT initialization and 73.20 MiB for
+other setup, including the additional OptiEncode Galois keys. Setup took
+5.0–5.2 seconds. Server model packing took 3.33, 0.35, 0.47, and 6.49 seconds
+for ResNet18, ResNet20, ResNet32, and ResNet34, respectively.
+
+Reproduce a run with the script below, changing `--backbone` to 18, 20, 32,
+or 34. It saves per-party logs and a JSON summary.
+
+```bash
+python3 Test/run_face_resnet.py --backbone 18 --protocol optiencode --wan --he-threads 16
+```
 
 #### Historical compact-backbone communication
 
