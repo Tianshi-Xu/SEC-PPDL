@@ -1,0 +1,8 @@
+# Python 3.11-3.13, Linux x86_64. Pin CPU wheels to avoid a CUDA dependency.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu
+numpy>=1.26,<3
+Pillow>=10,<14
+scikit-learn==1.7.2
+scipy==1.16.3

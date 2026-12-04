@@ -67,6 +67,37 @@ LinearLayer::Conv2DOptiEncode conv(height, stride, padding, weight, bias, &he, o
 auto output_share = conv(input_share);
 ```
 
+### Private face search demo
+
+The browser demo displays 20 enrolled identities, a separate query photo,
+each identity's cosine score, the maximum selected by the private protocol,
+and the final threshold decision. Each click runs real private ResNet18
+inference and secret-shared 1:N search. Both parties run locally as separate
+processes. [Complete setup and usage guide](Test/FACE_DEMO.md)
+
+After building the [CPU dependencies](Extern/README.md), run from the repository root
+with Python 3.11–3.13:
+
+```bash
+python3 -m venv .venv-face-demo
+source .venv-face-demo/bin/activate
+python -m pip install -r Test/requirements-face-demo.txt
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DUSE_HE_GPU=OFF -DUSE_RANDOM_DEVICE=ON
+cmake --build build --target face_search_demo -j8
+python Test/prepare_face_demo.py --cache-dir .face-demo/cache --output-dir .face-demo/assets
+python Test/run_face_demo.py --assets .face-demo/assets --serve
+```
+
+Open <http://127.0.0.1:8787>. Preparation downloads public Olivetti photos and
+frozen TorchVision ImageNet weights, then generates both gallery shares locally.
+Photo A illustrates a successful match and photo B illustrates rejection of an
+unenrolled person. The default network simulation is 400 Mb/s per direction
+with 20 ms RTT; use `--no-wan` for loopback. Results and traffic are recorded
+under `.face-demo/assets/runs/`, separating initialization and VOLE preprocessing
+from online communication. All candidate scores are returned only to the query
+party; features remain shared. The guide explains the local two-process trust
+model, remote access, and command-line checks.
+
 ### FaceResNet64
 
 `Model::FaceResNet64` verifies a pair of aligned RGB face crops with shape

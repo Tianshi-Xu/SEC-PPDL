@@ -8,4 +8,6 @@ CKKS-MPC-main.zip
 /CKKS-MPC-main/
 build-gpu/
 __pycache__/
+.face-demo/
+.venv-face-demo/
 /Extern/phantom-fhe/

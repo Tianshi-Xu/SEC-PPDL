@@ -17,6 +17,7 @@ class FaceResNet64 {
 
         enum class ConvolutionMode { Hybrid, CheetahBaseline, OptiEncode };
         enum class Backbone { Compact, ResNet18, ResNet32, ResNet34, ResNet20 };
+        enum class EmbeddingHead { Projection128, BackboneFeatures };
 
         struct ConvShape {
             size_t size;
@@ -44,10 +45,11 @@ class FaceResNet64 {
         };
 
         // Order: stem, each residual block (main path, then shortcut when
-        // present), and the embedding projection.
+        // present), and the embedding projection when enabled.
         using Weights = std::vector<ConvWeights>;
         using FloatWeights = std::vector<FloatConvWeights>;
-        static std::vector<ConvShape> ConvolutionShapes(Backbone backbone);
+        static std::vector<ConvShape> ConvolutionShapes(
+            Backbone backbone, EmbeddingHead head = EmbeddingHead::Projection128);
 
         // Encode a copy of the FP32 weights for the integer protocol.
         static Weights EncodeWeights(const FloatWeights &weights);
@@ -60,13 +62,20 @@ class FaceResNet64 {
         // field-to-ring conversion and truncation with up to one Q12 unit of error per convolution.
         FaceResNet64(CryptoPrimitive<uint64_t> &crypto, const Weights *weights = nullptr,
                      bool use_mm_conversion = false, ConvolutionMode mode = ConvolutionMode::Hybrid,
-                     Backbone backbone = Backbone::Compact, size_t he_threads = default_he_threads);
+                     Backbone backbone = Backbone::Compact, size_t he_threads = default_he_threads,
+                     EmbeddingHead head = EmbeddingHead::Projection128);
 
-        // Input is a share of an aligned RGB CHW crop in [-1, 1] at Q12.
+        // Input is a share of a preprocessed aligned RGB CHW crop at Q12.
+        // Use the preprocessing specified by the loaded FP32 model.
+        // BackboneFeatures returns native GAP features (512 for ResNet18/34,
+        // 64 for CIFAR backbones), without projection or coordinate clipping.
         Datatype::Tensor<uint64_t> Forward(const Datatype::Tensor<uint64_t> &image,
                                             CommunicationStats *communication = nullptr);
 
-        // Returns an XOR share of the match bit for Q12 embeddings in [-1, 1].
+        // Returns an XOR share of the match bit for 1..512 Q12 coordinates.
+        // Dot products must fit signed 37 bits and the degree-four comparison
+        // must fit signed 64 bits. Coordinates in [-1, 1] suffice at dimension
+        // <=128; larger vectors additionally require one squared L2 norm <=2.
         static uint8_t MatchEmbeddings(const Datatype::Tensor<uint64_t> &x,
                                        const Datatype::Tensor<uint64_t> &y,
                                        double threshold,
@@ -91,11 +100,12 @@ class FaceResNet64 {
 
         CryptoPrimitive<uint64_t> &crypto;
         bool use_mm_conversion;
+        EmbeddingHead embedding_head;
         Layout layout;
         NonlinearLayer::AvgPool2D<uint64_t> pool;
         std::vector<std::unique_ptr<LinearLayer::Conv2D>> convolutions;
 
-        static Layout MakeLayout(Backbone backbone);
+        static Layout MakeLayout(Backbone backbone, EmbeddingHead head);
         Datatype::Tensor<uint64_t> Convolve(size_t index, Datatype::Tensor<uint64_t> input,
                                              CommunicationStats *communication);
         Datatype::Tensor<uint64_t> ResidualBlock(size_t index, const Datatype::Tensor<uint64_t> &input,

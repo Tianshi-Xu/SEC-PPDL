@@ -46,6 +46,9 @@ target_link_libraries(test_fixpoint PUBLIC NonlinearOperator)
 add_executable(test_face_resnet ${CMAKE_CURRENT_LIST_DIR}/src/TestFaceResNet.cpp)
 target_link_libraries(test_face_resnet PUBLIC Model)
 
+add_executable(face_search_demo src/FaceSearchDemo.cpp)
+target_link_libraries(face_search_demo PRIVATE Model)
+
 # add_executable(test_resnet ${CMAKE_CURRENT_LIST_DIR}/src/TestResNet.cpp)
 # target_link_libraries(test_resnet PUBLIC Model)
 
@@ -63,6 +66,10 @@ target_link_libraries(test_face_resnet PUBLIC Model)
 
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME face_search_protocol COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/run_face_demo.py --binary $<TARGET_FILE:face_search_demo>
+        --checks --no-wan --assets ${CMAKE_BINARY_DIR}/test-results/face-search)
+    set_tests_properties(face_search_protocol PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
     add_executable(test_optiencode_conv src/TestOptiEncodeConv.cpp)
     target_link_libraries(test_optiencode_conv PRIVATE LinearLayer)
 

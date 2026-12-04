@@ -40,7 +40,7 @@ uint64_t FieldResidue(uint64_t value, uint64_t modulus) {
 
 } // namespace
 
-FaceResNet64::Layout FaceResNet64::MakeLayout(Backbone backbone) {
+FaceResNet64::Layout FaceResNet64::MakeLayout(Backbone backbone, EmbeddingHead head) {
     std::vector<size_t> depths;
     switch (backbone) {
         case Backbone::Compact: depths = {1, 1, 1}; break;
@@ -74,12 +74,14 @@ FaceResNet64::Layout FaceResNet64::MakeLayout(Backbone backbone) {
         }
     }
     result.pool_size = spatial;
-    result.convolutions.push_back({1, in_channels, embedding_size, 1, 1});
+    if (head == EmbeddingHead::Projection128) {
+        result.convolutions.push_back({1, in_channels, embedding_size, 1, 1});
+    }
     return result;
 }
 
-std::vector<FaceResNet64::ConvShape> FaceResNet64::ConvolutionShapes(Backbone backbone) {
-    return MakeLayout(backbone).convolutions;
+std::vector<FaceResNet64::ConvShape> FaceResNet64::ConvolutionShapes(Backbone backbone, EmbeddingHead head) {
+    return MakeLayout(backbone, head).convolutions;
 }
 
 FaceResNet64::Weights FaceResNet64::EncodeWeights(const FloatWeights &weights) {
@@ -100,8 +102,9 @@ FaceResNet64::Weights FaceResNet64::EncodeWeights(const FloatWeights &weights) {
 }
 
 FaceResNet64::FaceResNet64(CryptoPrimitive<uint64_t> &crypto, const Weights *weights,
-                           bool use_mm_conversion, ConvolutionMode mode, Backbone backbone, size_t he_threads)
-    : crypto(crypto), use_mm_conversion(use_mm_conversion), layout(MakeLayout(backbone)),
+                           bool use_mm_conversion, ConvolutionMode mode, Backbone backbone, size_t he_threads,
+                           EmbeddingHead head)
+    : crypto(crypto), use_mm_conversion(use_mm_conversion), embedding_head(head), layout(MakeLayout(backbone, head)),
       pool(layout.pool_size), convolutions(layout.convolutions.size()) {
     if (!crypto.HE || !crypto.fixpoint || !crypto.relu || crypto.relu->bitwidth != bitwidth ||
         crypto.HE->plain_mod <= (uint64_t(1) << 33) || crypto.fixpoint->party != crypto.party ||
@@ -324,8 +327,10 @@ Datatype::Tensor<uint64_t> FaceResNet64::Forward(const Datatype::Tensor<uint64_t
         x = ResidualBlock(block.index, x, block.shortcut, communication);
     }
     x = pool.ForwardShared(x, *crypto.fixpoint, bitwidth);
-    x = Clamp(Convolve(convolutions.size() - 1, std::move(x), communication), -static_cast<int64_t>(unit), unit);
-    x.reshape({embedding_size});
+    if (embedding_head == EmbeddingHead::Projection128) {
+        x = Clamp(Convolve(convolutions.size() - 1, std::move(x), communication), -static_cast<int64_t>(unit), unit);
+    }
+    x.reshape({x.size()});
     if (communication) {
         communication->forward_seconds += std::chrono::duration<double>(Clock::now() - start).count();
     }
@@ -335,20 +340,20 @@ Datatype::Tensor<uint64_t> FaceResNet64::Forward(const Datatype::Tensor<uint64_t
 uint8_t FaceResNet64::MatchEmbeddings(const Datatype::Tensor<uint64_t> &x, const Datatype::Tensor<uint64_t> &y,
                                      double threshold, NonlinearOperator::FixPoint<uint64_t> &fixpoint) {
     const uint64_t threshold_squared = QuantizeThreshold(threshold);
-    const std::vector<size_t> shape{embedding_size};
-    if (x.shape() != shape || y.shape() != shape) {
-        throw std::invalid_argument("Face verification expects two 128-dimensional embeddings");
+    if (x.shape().size() != 1 || x.shape() != y.shape() || !x.size() || x.size() > 512) {
+        throw std::invalid_argument("Face verification expects equal vectors with 1..512 coordinates");
     }
-    Datatype::Tensor<uint64_t> lhs({3, embedding_size});
-    Datatype::Tensor<uint64_t> rhs({3, embedding_size});
-    for (size_t i = 0; i < embedding_size; ++i) {
+    const size_t dimension = x.size();
+    Datatype::Tensor<uint64_t> lhs({3, dimension});
+    Datatype::Tensor<uint64_t> rhs({3, dimension});
+    for (size_t i = 0; i < dimension; ++i) {
         lhs({0, i}) = lhs({1, i}) = x(i);
         rhs({0, i}) = lhs({2, i}) = rhs({2, i}) = y(i);
         rhs({1, i}) = x(i);
     }
     const auto products = fixpoint.Multiply(lhs, rhs, bitwidth);
     uint64_t dot = 0, norm_x = 0, norm_y = 0;
-    for (size_t i = 0; i < embedding_size; ++i) {
+    for (size_t i = 0; i < dimension; ++i) {
         dot += products({0, i});
         norm_x += products({1, i});
         norm_y += products({2, i});

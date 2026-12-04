@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>隐私人脸检索演示</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f9;color:#172b3a;font:15px/1.6 system-ui,"Noto Sans CJK SC",sans-serif}header,main,footer{max-width:1360px;margin:auto;padding:24px 30px}header{display:flex;justify-content:space-between;align-items:center;padding-bottom:12px}h1{font-size:27px;letter-spacing:.03em;margin:0}h2{font-size:18px;margin:0}p{margin:8px 0;color:#5d6d78}.badge{border:1px solid #bedbd5;border-radius:20px;padding:5px 14px;background:#edf8f5;color:#126758;font-size:13px}main{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(330px,1fr);gap:24px;padding-top:12px}.panel{background:white;border:1px solid #e0e7eb;border-radius:14px;padding:24px;box-shadow:0 4px 22px #173b4a05}.heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.subtle{font-size:12px;color:#788992}.gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.person{padding:9px;border:2px solid transparent;border-radius:9px;background:#f3f6f8;text-align:center;transition:.2s}.person.matched{border-color:#178873;background:#e8f6f1}.photos{display:flex;gap:3px;justify-content:center}.photos img{width:30%;max-width:64px;aspect-ratio:1;border-radius:4px}.person span{font-size:12px;color:#516372}.query{text-align:center;margin-top:20px}.query img{width:160px;height:160px;border-radius:12px;box-shadow:0 6px 18px #102f4718;background:#edf1f4}.controls{display:flex;gap:10px;margin-top:18px}select,button{font:inherit;border-radius:8px;padding:10px 12px}select{min-width:0;flex:1;border:1px solid #d8e1e6;background:white;color:#304c5c}button{background:#137963;color:white;border:0;cursor:pointer;flex:1;font-weight:600}button:disabled{background:#99b8b1;cursor:wait}.steps{display:flex;gap:6px;margin:24px 0 12px}.step{flex:1;border-top:3px solid #e0e8ec;padding-top:7px;text-align:center;font-size:12px;color:#87959d}.step.active{border-color:#168773;color:#126858}.status{min-height:26px;text-align:center;color:#5d6d78;font-size:13px}.result{margin-top:20px;min-height:160px;border-radius:10px;background:#f5f8fa;padding:18px;text-align:center;display:flex;justify-content:center;align-items:center;gap:16px}.result img{width:76px;height:76px;border-radius:8px}.result strong{display:block;font-size:23px;color:#146c58}.result .unknown{color:#526779}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:16px;text-align:center}.metric b{display:block;font-size:17px;color:#284b5e}.metric span{font-size:11px;color:#83929c}.note{font-size:12px;color:#73848f;margin-top:18px}details{font-size:12px;color:#73848f;margin-top:14px}footer{font-size:12px;padding-top:0;color:#7c8d96}.error{color:#b14545}@media(max-width:1000px){main{grid-template-columns:1fr 340px}.gallery{grid-template-columns:repeat(3,minmax(0,1fr))}header,main,footer{padding-left:18px;padding-right:18px}.panel{padding:16px}}@media(max-width:740px){main{display:flex;flex-direction:column-reverse}.gallery{grid-template-columns:repeat(4,minmax(0,1fr))}header{align-items:flex-start;gap:12px}h1{font-size:23px}.badge{font-size:11px;white-space:nowrap}.query img{width:144px;height:144px}}
+.person{position:relative}.person-label{display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:3px}.person .person-score{font-weight:700;color:#355d6a;font-variant-numeric:tabular-nums}.score-track{height:3px;background:#dce7e7;border-radius:2px;margin-top:5px;overflow:hidden}.score-fill{height:100%;background:#8fbeb2;width:0;transition:width .3s}.person.best{border-color:#168773;background:#e9f6f1}.person.best .score-fill{background:#168773}.person.closest{border-color:#b9944e;background:#fbf6eb}.person.closest .score-fill{background:#b9944e}.best-badge{display:none;position:absolute;top:3px;right:3px;background:#137963;color:white!important;font-size:10px!important;padding:0 5px;border-radius:8px}.person.best .best-badge{display:block}.person.closest .best-badge{background:#93722e}.similarity{font-size:15px;font-weight:600;color:#315b68;margin-top:4px}
+@media(max-width:740px){.person-label{flex-direction:column;gap:0}.heading .subtle{white-space:nowrap}}
+</style>
+<header><div><h1>隐私人脸检索</h1><p>从一张人脸照片，在注册库中找到匹配身份。</p></div><span class="badge">ResNet18 · 64 × 64</span></header>
+<main>
+  <section class="panel"><div class="heading"><h2>人脸库与各人员匹配度</h2><span class="subtle" id="count"></span></div><p class="subtle">每人三张注册照。匹配度使用余弦相似度，分辨率约 0.001；分数越高越相似，不代表身份正确的概率。</p><div class="gallery" id="gallery"></div></section>
+  <section class="panel"><h2>待检索照片</h2><div class="query"><img id="query-photo" alt="待检索人脸照片"></div>
+    <div class="controls"><select id="query-choice" aria-label="选择待检索照片"></select><button id="run" disabled>开始隐私识别</button></div>
+    <div class="steps"><div class="step" id="step-setup">隐私计算初始化</div><div class="step" id="step-cnn">隐私推理</div><div class="step" id="step-search">隐私检索</div></div>
+    <div class="status" id="status" aria-live="polite">已就绪，点击按钮开始真实计算。</div>
+    <div class="result" id="result" aria-live="polite"><span class="subtle">匹配结果将在计算完成后显示</span></div>
+    <div class="metrics"><div class="metric"><b id="cnn">—</b><span>隐私推理 / 秒</span></div><div class="metric"><b id="search">—</b><span>隐私检索 / 秒</span></div><div class="metric"><b id="traffic">—</b><span>在线通信 / MiB</span></div></div>
+    <details><summary>本次运行统计</summary><div id="statistics">计算完成后显示初始化、热身与完整耗时。</div></details>
+    <p class="note">照片来自公开演示数据集。特征、相似度计算和最大值选择受隐私协议保护。演示将各人员分数、最高项与是否通过阈值返回查询方，特征不公开。</p>
+  </section>
+</main>
+<footer>Olivetti / AT&amp;T 人脸照片 · 注册照与查询照不同 · 本机两个独立进程演示两方协议，每次点击均重新执行隐私推理和检索。</footer>
+<script>
+const $=id=>document.getElementById(id);
+let manifest, started=0, busy=false;
+const phases={setup:'正在准备两方连接、加密密钥、VOLE 材料与模型',cnn:'正在执行隐私人脸特征提取',search:'正在隐私计算各人员匹配度并选取最高项',done:'计算完成，分数和身份结果已返回查询方',error:'计算失败'};
+function setPhase(phase){
+  const index=['setup','cnn','search','done'].indexOf(phase);
+  ['setup','cnn','search'].forEach((name,i)=>$('step-'+name).classList.toggle('active',i<=index));
+  $('status').className='status'+(phase==='error'?' error':'');
+  $('status').textContent=(phases[phase]||'已就绪')+(busy?' · 已用时 '+((Date.now()-started)/1000).toFixed(0)+' 秒':'');
+}
+function resetResults(message){
+  $('result').textContent=message;['cnn','search','traffic'].forEach(id=>$(id).textContent='—');
+  document.querySelectorAll('.person').forEach(card=>card.classList.remove('matched','best','closest'));
+  document.querySelectorAll('.person-score').forEach(score=>score.textContent='—');
+  document.querySelectorAll('.score-fill').forEach(bar=>bar.style.width='0%');
+  $('statistics').textContent='计算完成后显示初始化、热身与完整耗时。';
+}
+function showResult(result){
+  document.querySelectorAll('.person').forEach(card=>card.classList.remove('matched','best','closest'));
+  result.scores.forEach(score=>{
+    $('score-'+score.row_plus_one).textContent=score.similarity.toFixed(3);
+    $('score-fill-'+score.row_plus_one).style.width=(Math.max(0,score.similarity)*100)+'%';
+  });
+  const best=$('person-'+result.best_row_plus_one);best.classList.add('best');
+  if(!result.row_plus_one)best.classList.add('closest');
+  const scoreText=document.createElement('div');scoreText.className='similarity';scoreText.textContent='最高匹配度 ≈ '+result.similarity.toFixed(3);
+  const thresholdText=document.createElement('div');thresholdText.className='subtle';thresholdText.textContent='判定阈值 '+result.threshold.toFixed(4);
+  const box=$('result');box.replaceChildren();
+  if(result.row_plus_one){
+    const person=manifest.gallery[result.row_plus_one-1];
+    $('person-'+result.row_plus_one).classList.add('matched');
+    const image=document.createElement('img');image.src='/public/'+person.photos[0];image.alt=person.name;
+    const text=document.createElement('div'),caption=document.createElement('span'),name=document.createElement('strong');
+    caption.className='subtle';caption.textContent='匹配成功';name.textContent=person.name;text.append(caption,name,scoreText,thresholdText);box.append(image,text);
+  }else{const group=document.createElement('div'),text=document.createElement('strong'),closest=document.createElement('div');text.className='unknown';text.textContent='未找到匹配身份';closest.className='subtle';closest.textContent='最高项为 '+result.best_identity+'，未通过阈值';group.append(text,closest,scoreText,thresholdText);box.append(group);}
+  $('cnn').textContent=result.cnn_seconds.toFixed(2);$('search').textContent=result.search_seconds.toFixed(2);$('traffic').textContent=result.online_mib.toFixed(2);
+  const network=typeof result.network==='string'?'本机网络':`${result.network.mbps_per_direction} Mb/s，${result.network.rtt_ms} ms RTT`;
+  $('statistics').textContent=`${network}；${result.he_threads} 个 HE 线程。推理与检索 ${result.end_to_end_seconds.toFixed(2)} 秒；含初始化的总耗时 ${result.cold_wall_seconds.toFixed(2)} 秒。协议初始化 ${result.setup_seconds.toFixed(2)} 秒；模型准备 ${result.packing_seconds.toFixed(2)} 秒。初始化通信 ${result.setup_mib.toFixed(2)} MiB，其中 OT 热身 ${result.ot_setup_mib.toFixed(2)} MiB；OT 补充生成 ${result.ot_refill_mib.toFixed(2)} MiB，均与在线通信分开统计。当前每次演示均重新初始化；常驻服务可复用会话、公钥与模型编码，VOLE 随机材料使用后需补充。`;
+}
+async function poll(){
+  if(!busy)return;
+  try{
+    const response=await fetch('/api/job');if(!response.ok)throw Error('读取状态失败');const state=await response.json();
+    if(!state.running){busy=false;$('run').disabled=false;$('query-choice').disabled=false;if(state.result)showResult(state.result);}
+    setPhase(state.phase);if(state.error)$('status').textContent=state.error;
+  }catch(error){$('status').textContent='连接中断，请检查演示服务。';}
+  if(busy)setTimeout(poll,500);
+}
+$('run').onclick=async()=>{
+  if(busy)return;busy=true;started=Date.now();$('run').disabled=true;$('query-choice').disabled=true;
+  resetResults('正在计算，请稍候…');setPhase('setup');
+  try{const response=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:$('query-choice').value})});if(!response.ok)throw Error('启动失败');poll();}
+  catch(error){busy=false;$('run').disabled=false;$('query-choice').disabled=false;$('status').textContent=error.message;}
+};
+(async()=>{
+  manifest=await(await fetch('/api/manifest')).json();$('count').textContent=manifest.gallery.length+' 人 · 每人 3 张';
+  manifest.gallery.forEach((person,index)=>{
+    const row=index+1,card=document.createElement('div');card.className='person';card.id='person-'+row;
+    const photos=document.createElement('div');photos.className='photos';person.photos.forEach(path=>{const image=document.createElement('img');image.src='/public/'+path;image.alt=person.name+' 注册照';photos.append(image);});
+    const labels=document.createElement('div');labels.className='person-label';const name=document.createElement('span');name.textContent=person.name;
+    const score=document.createElement('span');score.className='person-score';score.id='score-'+row;score.textContent='—';labels.append(name,score);
+    const track=document.createElement('div'),fill=document.createElement('div');track.className='score-track';fill.className='score-fill';fill.id='score-fill-'+row;track.append(fill);
+    const badge=document.createElement('span');badge.className='best-badge';badge.textContent='最高';card.append(photos,labels,track,badge);$('gallery').append(card);
+  });
+  manifest.queries.forEach(query=>{const option=document.createElement('option');option.value=query.id;option.textContent=query.name;$('query-choice').append(option);});
+  $('query-choice').onchange=()=>{
+    $('query-photo').src='/public/'+manifest.queries.find(query=>query.id===$('query-choice').value).photo;
+    resetResults('匹配结果将在计算完成后显示');setPhase('ready');$('status').textContent='已就绪，点击按钮开始真实计算。';
+  };$('query-choice').onchange();$('run').disabled=false;
+})().catch(()=>{$('status').textContent='演示资料加载失败，请检查服务。';});
+</script>
+</html>
